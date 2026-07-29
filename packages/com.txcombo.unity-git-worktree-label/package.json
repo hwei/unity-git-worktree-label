@@ -1,0 +1,16 @@
+{
+  "name": "com.txcombo.unity-git-worktree-label",
+  "displayName": "Unity Git Worktree Label",
+  "version": "0.1.0",
+  "unity": "2022.3",
+  "description": "Unity Editor toolbar button that identifies the current git worktree/branch, so multiple parallel Editor instances are easy to tell apart.",
+  "readme": "README.md",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hwei/unity-git-worktree-label.git"
+  },
+  "author": {
+    "name": "Will Huang"
+  }
+}

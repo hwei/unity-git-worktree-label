@@ -1,0 +1,78 @@
+name: Release OpenUPM Package
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate tag matches package version
+        id: version
+        shell: pwsh
+        run: |
+          $package = Get-Content "packages/com.txcombo.unity-git-worktree-label/package.json" | ConvertFrom-Json
+          $version = [string]$package.version
+          $expectedTag = "v$version"
+          $actualTag = "${{ github.ref_name }}"
+          if ($actualTag -ne $expectedTag) {
+            throw "Release tag mismatch: pushed tag '$actualTag' does not match package.json version '$version' (expected '$expectedTag')."
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=$expectedTag" >> $env:GITHUB_OUTPUT
+          "upm_tag=upm/$expectedTag" >> $env:GITHUB_OUTPUT
+
+      - name: Assemble UPM package tree
+        shell: pwsh
+        run: |
+          $stageDir = Join-Path $env:RUNNER_TEMP "upm-package"
+          Remove-Item $stageDir -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $stageDir | Out-Null
+
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/Editor" -Destination $stageDir -Recurse
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/Editor.meta" -Destination $stageDir
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/package.json" -Destination $stageDir
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/package.json.meta" -Destination $stageDir
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/LICENSE" -Destination $stageDir
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/LICENSE.meta" -Destination $stageDir
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/README.md" -Destination $stageDir
+          Copy-Item "packages/com.txcombo.unity-git-worktree-label/README.md.meta" -Destination $stageDir
+
+          "UPM_STAGE_DIR=$stageDir" >> $env:GITHUB_ENV
+
+      - name: Publish upm branch and tag
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          UPM_TAG: ${{ steps.version.outputs.upm_tag }}
+        run: |
+          $publishDir = Join-Path $env:RUNNER_TEMP "upm-publish"
+          Remove-Item $publishDir -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $publishDir | Out-Null
+
+          Copy-Item (Join-Path $env:UPM_STAGE_DIR "*") -Destination $publishDir -Recurse
+
+          Push-Location $publishDir
+          git init
+          git checkout -b upm
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "Release v$env:VERSION"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin HEAD:upm
+          git tag -f $env:UPM_TAG
+          git push --force origin "refs/tags/$env:UPM_TAG"
+          Pop-Location
